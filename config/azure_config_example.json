@@ -1,0 +1,57 @@
+{
+  "endpoints": {
+    "default": {
+      "endpoint_url": "https://your-resource.openai.azure.com/",
+      "api_key": "your-api-key-here",
+      "use_managed_identity": false,
+      "resource_group": "your-resource-group",
+      "subscription_id": "your-subscription-id"
+    },
+    "production": {
+      "endpoint_url": "https://prod-resource.openai.azure.com/",
+      "api_key": null,
+      "use_managed_identity": true,
+      "resource_group": "prod-rg",
+      "subscription_id": "prod-subscription-id"
+    }
+  },
+  "models": {
+    "gpt-4": {
+      "model_name": "gpt-4",
+      "deployment_name": "gpt-4-deployment",
+      "api_version": "2024-02-15-preview",
+      "temperature": 0.7,
+      "max_tokens": 1000,
+      "top_p": 0.95,
+      "frequency_penalty": 0,
+      "presence_penalty": 0,
+      "stop_sequences": [],
+      "system_prompt": "Eres un asistente experto que proporciona respuestas precisas y útiles."
+    },
+    "gpt-35-turbo": {
+      "model_name": "gpt-35-turbo",
+      "deployment_name": "gpt-35-turbo-deployment",
+      "api_version": "2024-02-15-preview",
+      "temperature": 0.7,
+      "max_tokens": 1000,
+      "top_p": 0.95,
+      "frequency_penalty": 0,
+      "presence_penalty": 0,
+      "stop_sequences": [],
+      "system_prompt": null
+    },
+    "gpt-4-32k": {
+      "model_name": "gpt-4-32k",
+      "deployment_name": "gpt-4-32k-deployment",
+      "api_version": "2024-02-15-preview",
+      "temperature": 0.5,
+      "max_tokens": 2000,
+      "top_p": 0.9,
+      "frequency_penalty": 0.1,
+      "presence_penalty": 0.1,
+      "stop_sequences": ["###", "---"],
+      "system_prompt": "Eres un asistente de análisis que proporciona respuestas detalladas y comprehensivas."
+    }
+  },
+  "default_endpoint": "default"
+}

@@ -1,0 +1,13 @@
+# Dependencias mínimas para ejecutar la aplicación
+streamlit
+openai
+pandas
+numpy
+plotly
+python-dotenv
+loguru
+scikit-learn
+textstat
+nltk
+aiohttp
+httpx

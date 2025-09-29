@@ -1,0 +1,39 @@
+# Configuración de Streamlit para Advanced Prompt Engineering Suite
+
+[global]
+# Configuración global
+developmentMode = false
+
+[server]
+# Puerto por defecto
+port = 8501
+
+# Configuración de seguridad
+enableCORS = true
+enableXsrfProtection = true
+
+# Configuración de uploads
+maxUploadSize = 200
+
+# Configuración de headless
+headless = false
+
+[browser]
+# Configuración del navegador
+gatherUsageStats = false
+
+[theme]
+# Tema personalizado para prompt engineering
+primaryColor = "#1f77b4"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f0f2f6"
+textColor = "#262730"
+font = "sans serif"
+
+[runner]
+# Configuración del runner
+magicEnabled = true
+
+[logger]
+# Configuración de logging
+level = "info"
