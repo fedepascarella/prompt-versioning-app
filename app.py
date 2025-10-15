@@ -21,6 +21,7 @@ from src.database import Database
 from src.prompt_manager import PromptManager
 from src.version_comparator import VersionComparator
 from src.export_import import ExportImport
+from src.azure_config import get_azure_manager
 
 class PromptVersioningApp:
     def __init__(self):
@@ -41,6 +42,47 @@ class PromptVersioningApp:
                 ["📝 Crear/Editar Prompts", "📊 Ver Historial", "🔍 Comparar Versiones", 
                  "📁 Exportar/Importar", "⚙️ Configuración"]
             )
+
+            # Azure Model Selector (based on deployed models)
+            st.markdown("---")
+            st.header("🤖 Modelos (Azure)")
+            try:
+                azure_manager = get_azure_manager()
+
+                # Endpoint selector (if multiple endpoints configured)
+                endpoints = azure_manager.list_endpoints()
+                if endpoints:
+                    current_endpoint = azure_manager.current_endpoint or (endpoints[0] if endpoints else None)
+                    selected_endpoint = st.selectbox(
+                        "Endpoint:",
+                        endpoints,
+                        index=endpoints.index(current_endpoint) if current_endpoint in endpoints else 0,
+                        help="Selecciona el endpoint de Azure OpenAI a utilizar"
+                    )
+                    if selected_endpoint != azure_manager.current_endpoint:
+                        azure_manager.current_endpoint = selected_endpoint
+                        azure_manager.save_config()
+
+                # Models selector based on configured/deployed models
+                available_models = azure_manager.list_models()
+                if available_models:
+                    default_models = st.session_state.get(
+                        'selected_models',
+                        available_models[:2] if len(available_models) >= 2 else available_models
+                    )
+                    selected_models = st.multiselect(
+                        "Modelos desplegados:",
+                        available_models,
+                        default=default_models,
+                        help="Modelos disponibles según la configuración y despliegues en Azure AI Foundry"
+                    )
+                    st.session_state['selected_models'] = selected_models
+                else:
+                    st.info(
+                        "No se encontraron modelos configurados. Configura tus despliegues en 'config/azure_config.json' o variables de entorno (AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT_NAME)."
+                    )
+            except Exception as e:
+                st.warning(f"No se pudo cargar la configuración de Azure: {e}")
         
         # Rutas de la aplicación
         if page == "📝 Crear/Editar Prompts":
@@ -259,7 +301,8 @@ class PromptVersioningApp:
         
         if st.button("🔍 Comparar", type="primary"):
             if version_a and version_b:
-                comparison = self.version_comparator.compare_versions(version_a, version_b)
+                # Nota: compare_versions requiere la base de datos
+                comparison = self.version_comparator.compare_versions(version_a, version_b, self.db)
                 
                 st.markdown("---")
                 st.subheader("📊 Resultado de la Comparación")
@@ -291,6 +334,106 @@ class PromptVersioningApp:
                     st.markdown(comparison['diff_html'], unsafe_allow_html=True)
                 else:
                     st.info("Las versiones son idénticas")
+
+        # --- Nueva sección: Comparar Modelos con el mismo Prompt ---
+        st.markdown("---")
+        st.subheader("🤖 Comparar Modelos (mismo Prompt)")
+
+        # Selección de un único prompt y versión
+        colp1, colp2 = st.columns(2)
+        with colp1:
+            prompt_for_models = st.selectbox("Selecciona prompt:", prompt_names, key="prompt_model_name")
+        with colp2:
+            versions_for_prompt = self.prompt_manager.get_versions_for_prompt(prompt_for_models)
+            version_for_models = st.selectbox("Selecciona versión:", versions_for_prompt, key="prompt_model_version")
+
+        # Selector de modelos A/B desde Azure (basado en despliegues)
+        from src.azure_config import get_azure_manager
+        azure_manager = get_azure_manager()
+        available_models = azure_manager.list_models()
+
+        if not available_models:
+            st.info("Configura tus modelos de Azure en config/azure_config.json o variables de entorno para habilitar esta sección.")
+            return
+
+        colm1, colm2 = st.columns(2)
+        with colm1:
+            model_a = st.selectbox("Modelo A:", available_models, key="model_a")
+        with colm2:
+            model_b = st.selectbox("Modelo B:", available_models, key="model_b")
+
+        # Parámetros opcionales (usar configuración del modelo por defecto si no se tocan)
+        colx1, colx2 = st.columns(2)
+        with colx1:
+            override_temp = st.checkbox("Sobrescribir temperatura", value=False)
+            temperature = st.slider("Temperatura", 0.0, 1.5, 0.7, 0.1, disabled=not override_temp)
+        with colx2:
+            override_max = st.checkbox("Sobrescribir max tokens", value=False)
+            max_tokens = st.number_input("Max Tokens", min_value=100, value=1000, step=50, disabled=not override_max)
+
+        if st.button("🔬 Comparar Modelos", type="secondary"):
+            # Obtener contenido del prompt seleccionado
+            details = self.prompt_manager.get_version_details(version_for_models)
+            if not details:
+                st.error("No se pudo cargar el contenido del prompt seleccionado")
+                return
+
+            prompt_text = details['content']
+
+            # Construir kwargs opcionales
+            call_kwargs = {}
+            if override_temp:
+                call_kwargs['temperature'] = float(temperature)
+            if override_max:
+                call_kwargs['max_tokens'] = int(max_tokens)
+
+            # Llamar a ambos modelos con el mismo prompt
+            with st.spinner("Consultando modelos en Azure..."):
+                res_a = azure_manager.call_model_sync(prompt=prompt_text, model_name=model_a, **call_kwargs)
+                res_b = azure_manager.call_model_sync(prompt=prompt_text, model_name=model_b, **call_kwargs)
+
+            if not res_a.get("success"):
+                st.error(f"Error en Modelo A ({model_a}): {res_a.get('error', 'desconocido')}")
+                return
+            if not res_b.get("success"):
+                st.error(f"Error en Modelo B ({model_b}): {res_b.get('error', 'desconocido')}")
+                return
+
+            output_a = res_a.get("response", "")
+            output_b = res_b.get("response", "")
+
+            # Comparar salidas utilizando el comparador de textos
+            comparison = self.version_comparator.compare_texts(output_a, output_b)
+
+            st.markdown("---")
+            st.subheader("📊 Resultado de la Comparación de Modelos")
+
+            # Métricas principales
+            mc1, mc2, mc3, mc4 = st.columns(4)
+            with mc1:
+                st.metric("Similitud", f"{comparison['similarity']:.1%}")
+            with mc2:
+                st.metric("Líneas añadidas", comparison['lines_added'])
+            with mc3:
+                st.metric("Líneas eliminadas", comparison['lines_removed'])
+            with mc4:
+                st.metric("Líneas modificadas", comparison['lines_modified'])
+
+            # Mostrar respuestas lado a lado
+            rc1, rc2 = st.columns(2)
+            with rc1:
+                st.markdown(f"**Salida {model_a}**")
+                st.text_area("", value=output_a, height=300, disabled=True)
+            with rc2:
+                st.markdown(f"**Salida {model_b}**")
+                st.text_area("", value=output_b, height=300, disabled=True)
+
+            # Diff detallado
+            st.subheader("🔧 Diferencias Detalladas (Modelos)")
+            if comparison['diff_html']:
+                st.markdown(comparison['diff_html'], unsafe_allow_html=True)
+            else:
+                st.info("Las salidas de los modelos son idénticas")
     
     def export_import_page(self):
         st.header("📁 Exportar/Importar")

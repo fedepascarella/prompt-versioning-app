@@ -60,7 +60,21 @@ class VersionComparator:
         db.save_comparison(version_a_id, version_b_id, comparison_result['similarity'])
         
         return comparison_result
-    
+
+    def compare_texts(self, content_a: str, content_b: str) -> Dict:
+        """
+        Compara dos textos arbitrarios (por ejemplo, respuestas de modelos)
+        y retorna las mismas métricas que la comparación de versiones.
+
+        Args:
+            content_a: Texto A
+            content_b: Texto B
+
+        Returns:
+            Dict con métricas de comparación (similarity, lines_added, diff_html, etc.)
+        """
+        return self._perform_comparison(content_a, content_b)
+
     def _perform_comparison(self, content_a: str, content_b: str) -> Dict:
         """
         Realiza la comparación detallada entre dos contenidos
